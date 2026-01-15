@@ -14,6 +14,7 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import com.bumptech.glide.Glide
 import java.util.Random
 
 class MainActivity : AppCompatActivity() {
@@ -85,7 +86,6 @@ class MainActivity : AppCompatActivity() {
      */
     private fun loadSystemImages() {
         // 在后台线程扫描，防止卡顿（简单起见这里直接在主线程，如果图片极多建议用线程）
-        // 这里的 projection 指定我们只需要 ID
         val projection = arrayOf(MediaStore.Images.Media._ID)
 
         val cursor = contentResolver.query(
@@ -116,7 +116,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
-     * 显示一张随机图片
+     * 显示一张随机图片（启动时调用）
      */
     private fun showRandomImage() {
         if (allImageUris.isEmpty()) return
@@ -124,20 +124,22 @@ class MainActivity : AppCompatActivity() {
         val randomIndex = Random().nextInt(allImageUris.size)
         val randomUri = allImageUris[randomIndex]
 
-        // 将当前显示的图片（如果存在）保存到历史记录，除非我们是从历史记录回来的
-        // 简化逻辑：每次调用 showRandomImage 都是新图片，先保存当前图片到历史
-        if (imageView.drawable != null) {
-            // 注意：这里需要获取当前显示的 URI，稍微有点复杂。
-            // 为了简化代码，我们采用另一种逻辑：
-            // showNextImage() 负责入栈并显示新图，showPreviousImage() 负责出栈。
-            // 所以这个函数只负责显示，不负责逻辑。
-        }
         displayImage(randomUri)
     }
 
+    /**
+     * 使用 Glide 加载并显示图片，同时更新 Tag
+     */
     private fun displayImage(uri: Uri) {
-        // 使用系统原生的方式加载 URI
-        imageView.setImageURI(uri)
+        // 使用 Glide 加载图片
+        // fitCenter() 对应 XML 中的 scaleType="fitCenter"
+        Glide.with(this)
+            .load(uri)
+            .fitCenter()
+            .into(imageView)
+
+        // 更新 Tag，用于记录当前显示的 URI
+        imageView.setTag(uri)
     }
 
     /**
@@ -146,9 +148,7 @@ class MainActivity : AppCompatActivity() {
     private fun showNextImage() {
         if (allImageUris.isEmpty()) return
 
-        // 1. 将当前图片 URI 加入历史记录（如果是第一次启动，没有 URI，忽略）
-        // 这里我们为了简单，每次随机后，把结果存入 historyStack
-        // 但我们需要获取当前的 Uri。这里用 Tag 存一下当前 Uri 是个简单的 trick
+        // 1. 将当前图片 URI 加入历史记录
         val currentUri = imageView.getTag() as? Uri
         if (currentUri != null) {
             historyStack.add(currentUri)
@@ -158,8 +158,8 @@ class MainActivity : AppCompatActivity() {
         val randomIndex = Random().nextInt(allImageUris.size)
         val newUri = allImageUris[randomIndex]
 
-        imageView.setTag(newUri) // 更新 Tag
-        imageView.setImageURI(newUri)
+        // 3. 显示新图 (displayImage 内部会处理 setImageURI 和 setTag)
+        displayImage(newUri)
     }
 
     /**
@@ -174,8 +174,8 @@ class MainActivity : AppCompatActivity() {
         // 从栈顶弹出
         val lastUri = historyStack.removeAt(historyStack.size - 1)
 
-        imageView.setTag(lastUri)
-        imageView.setImageURI(lastUri)
+        // 显示回退的图
+        displayImage(lastUri)
     }
 
     /**
